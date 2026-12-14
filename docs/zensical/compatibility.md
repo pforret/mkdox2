@@ -36,6 +36,16 @@ The image pins a Zensical version (`FROM` line in `docker/Dockerfile`); the loca
 the two can differ: compare `zensical --version` with the image tag when a build behaves differently.
 The image's extra pip plugins are not needed locally (see below: Zensical does not load them).
 
+## PDF export
+
+Zensical has PDF output on its roadmap (<https://zensical.org/roadmap/>, "Publishing formats"), not
+available yet. `mkdox2 print` prints the built pages with headless Chrome/Chromium instead, using
+Material's print styles (navigation, header and footer hidden; collapsed admonitions and tabs expanded)
+plus an A4 `@page` rule whose margin boxes (Chrome 131+) print a header (`site_name`, page title) and a
+footer (`copyright` or `site_url`, page number) from the config, in the theme's text font and primary colour. Mermaid diagrams are drawn by `https://unpkg.com/mermaid@12`, so they need network
+access while printing. Known issue (Zensical 0.0.74): `--8<--` snippet includes don't expand with the
+templates' configuration, on the website and therefore in PDFs too.
+
 ## Plugin Compatibility
 
 Zensical does not load MkDocs plugins. Instead it ships native implementations of about 30 of them,

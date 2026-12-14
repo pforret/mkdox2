@@ -235,3 +235,130 @@ test_build_with_gitpush_in_env_file_pushes() {
   assert_equals 1 "$(echo "$output" | grep -c '^GIT push')"
   rm -rf "$tmp"
 }
+
+# print: stub zensical writes the built pages, stub chrome writes the PDF
+make_print_stubs() {
+  make_stubs "$1"
+  cat >"$1/zensical" <<'SH'
+#!/usr/bin/env bash
+[[ "$1" == "--version" ]] && echo 9.9.9 && exit 0
+echo "ZENSICAL $*"
+if [[ "$1" == "build" ]]; then
+  find docs -name "*.md" | while read -r md; do
+    rel="${md#docs/}"
+    if [[ "$(basename "$rel")" == "index.md" ]]; then html="site/$(dirname "$rel")/index.html"; else html="site/${rel%.md}/index.html"; fi
+    mkdir -p "$(dirname "$html")"
+    echo "<html><head><title>${rel%.md} - My \"Site\"</title></head><body dir=ltr data-md-color-primary=teal>$rel</body></html>" >"$html"
+  done
+fi
+SH
+  cat >"$1/chrome" <<'SH'
+#!/usr/bin/env bash
+echo "CHROME $*" >>"$(dirname "$0")/chrome.log"
+for arg in "$@"; do
+  [[ "$arg" == --print-to-pdf=* ]] && echo "PDF" >"${arg#--print-to-pdf=}"
+  [[ "$arg" == file://* ]] && cp "$(echo "${arg#file://}" | sed 's/%20/ /g')" "$(dirname "$0")/last_print.html"
+done
+exit 0
+SH
+  chmod +x "$1/zensical" "$1/chrome"
+}
+
+make_print_project() {
+  make_project "$1"
+  mkdir -p "$1/docs/guide"
+  echo "# Home" >"$1/docs/index.md"
+  echo "# Setup" >"$1/docs/guide/setup.md"
+  echo "# Guide" >"$1/docs/guide/index.md"
+}
+
+test_print_one_page() {
+  local tmp output
+  tmp=$(mktemp -d)
+  make_print_stubs "$tmp/bin"
+  make_print_project "$tmp/site"
+  output=$(cd "$tmp/site" && PATH="$(stub_path "$tmp/bin")" "$root_script" -C "$tmp/bin/chrome" print docs/guide/setup.md </dev/null 2>&1)
+  assert "test -s '$tmp/site/pdf/guide/setup.pdf'" "print should write pdf/guide/setup.pdf"
+  assert_equals 1 "$(grep -c '' "$tmp/bin/chrome.log")"
+  assert_equals 1 "$(grep -c 'file://.*/site/guide/setup/_mkdox2_print.html' "$tmp/bin/chrome.log")"
+  assert_equals 1 "$(grep -c -- '--headless=new' "$tmp/bin/chrome.log")"
+  assert "test ! -e '$tmp/site/site/guide/setup/_mkdox2_print.html'" "print copy should be removed"
+  rm -rf "$tmp"
+}
+
+test_print_header_footer_from_config() {
+  local tmp css
+  tmp=$(mktemp -d)
+  make_print_stubs "$tmp/bin"
+  make_print_project "$tmp/site"
+  printf '[project]\nsite_name = "My \\"Site\\""\ncopyright = "&copy; 2026 Me &amp; You &bull; <a href=\\"x\\">link</a>"\n' >"$tmp/site/zensical.toml"
+  (cd "$tmp/site" && PATH="$(stub_path "$tmp/bin")" "$root_script" -C "$tmp/bin/chrome" print docs/guide/setup.md </dev/null >/dev/null 2>&1)
+  css="$(grep -o '<style>@page.*</style>' "$tmp/bin/last_print.html")"
+  assert_equals 1 "$(echo "$css" | grep -c 'size:A4')"
+  assert_equals 1 "$(echo "$css" | grep -c '@top-left{content:"My \\"Site\\""')" "header left = site_name, quotes escaped"
+  assert_equals 1 "$(echo "$css" | grep -c '@top-right{content:"guide/setup"')" "header right = page title without site name"
+  assert_equals 1 "$(echo "$css" | grep -c '@bottom-left{content:"© 2026 Me & You • link"')" "footer = copyright, entities decoded, tags removed"
+  assert_equals 1 "$(echo "$css" | grep -c 'counter(pages)')"
+  assert_equals 2 "$(echo "$css" | grep -o '@top-[a-z]*{[^}]*font-size:10pt;font-weight:bold}' | grep -c '')" "header is 10pt bold"
+  assert_equals 0 "$(echo "$css" | grep -o '@bottom-[a-z]*{[^}]*}' | grep -c 'bold')" "footer stays regular"
+  assert_equals 4 "$(echo "$css" | grep -o '@[a-z]*-[a-z]*{[^}]*padding:0 12pt[^}]*}' | grep -c '')" "header/footer indented like the text"
+  assert_equals 1 "$(echo "$css" | grep -c 'font-family:var(--md-text-font)')" "header/footer use the theme text font"
+  assert_equals 1 "$(echo "$css" | grep -c 'color:var(--md-primary-fg-color')" "header/footer use the theme primary colour"
+  assert_equals 1 "$(grep -c '<html data-md-color-primary=teal' "$tmp/bin/last_print.html")" "theme colour copied from <body> to <html>"
+  rm -rf "$tmp"
+}
+
+test_print_footer_falls_back_to_site_url() {
+  local tmp
+  tmp=$(mktemp -d)
+  make_print_stubs "$tmp/bin"
+  make_print_project "$tmp/site"
+  rm "$tmp/site/zensical.toml"
+  printf 'site_name: Yaml Site\nsite_url: "https://example.test/"\n' >"$tmp/site/mkdocs.yml"
+  (cd "$tmp/site" && PATH="$(stub_path "$tmp/bin")" "$root_script" -C "$tmp/bin/chrome" print docs/index.md </dev/null >/dev/null 2>&1)
+  assert_equals 1 "$(grep -c '@top-left{content:"Yaml Site"' "$tmp/bin/last_print.html")"
+  assert_equals 1 "$(grep -c '@bottom-left{content:"https://example.test/"' "$tmp/bin/last_print.html")"
+  rm -rf "$tmp"
+}
+
+test_print_folder_and_all() {
+  local tmp
+  tmp=$(mktemp -d)
+  make_print_stubs "$tmp/bin"
+  make_print_project "$tmp/site"
+  (cd "$tmp/site" && PATH="$(stub_path "$tmp/bin")" "$root_script" -C "$tmp/bin/chrome" print docs/guide </dev/null >/dev/null 2>&1)
+  assert_equals "pdf/guide/index.pdf pdf/guide/setup.pdf" "$(cd "$tmp/site" && find pdf -name '*.pdf' | sort | tr '\n' ' ' | sed 's/ $//')"
+  rm -rf "$tmp/site/pdf"
+  (cd "$tmp/site" && PATH="$(stub_path "$tmp/bin")" "$root_script" -C "$tmp/bin/chrome" print </dev/null >/dev/null 2>&1)
+  assert_equals "pdf/guide/index.pdf pdf/guide/setup.pdf pdf/index.pdf" "$(cd "$tmp/site" && find pdf -name '*.pdf' | sort | tr '\n' ' ' | sed 's/ $//')"
+  rm -rf "$tmp"
+}
+
+test_print_bad_paths_fail() {
+  local tmp run
+  tmp=$(mktemp -d)
+  make_print_stubs "$tmp/bin"
+  make_print_project "$tmp/site"
+  echo "x" >"$tmp/outside.md"
+  run="cd '$tmp/site' && PATH='$(stub_path "$tmp/bin")' '$root_script' -C '$tmp/bin/chrome'"
+  assert_status_code 1 "$run print docs/missing.md </dev/null" "missing page should fail"
+  assert_status_code 1 "$run print zensical.toml </dev/null" "a non-docs file should fail"
+  assert_status_code 1 "$run print ../outside.md </dev/null" "a page outside docs/ should fail"
+  assert_equals 1 "$(eval "$run print docs/missing.md </dev/null 2>&1" | grep -c 'Not found')"
+  assert_equals 1 "$(eval "$run print ../outside.md </dev/null 2>&1" | grep -c 'Not inside the docs/ folder')"
+  touch "$tmp/site/docs/notes.txt"
+  assert_equals 1 "$(eval "$run print docs/notes.txt </dev/null 2>&1" | grep -c 'Not a Markdown')"
+  rm -rf "$tmp"
+}
+
+test_print_without_chrome_fails() {
+  local tmp output
+  tmp=$(mktemp -d)
+  make_print_stubs "$tmp/bin"
+  make_print_project "$tmp/site"
+  assert_status_code 1 "cd '$tmp/site' && PATH='$(stub_path "$tmp/bin")' '$root_script' -C /nonexistent/chrome print </dev/null" "missing Chrome should fail"
+  output=$(cd "$tmp/site" && PATH="$(stub_path "$tmp/bin")" "$root_script" -C /nonexistent/chrome print </dev/null 2>&1)
+  assert_equals 1 "$(echo "$output" | grep -c 'Chrome not found')"
+  assert_equals 0 "$(echo "$output" | grep -c 'ZENSICAL build')"
+  rm -rf "$tmp"
+}

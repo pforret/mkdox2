@@ -23,6 +23,7 @@ os_machine=""
 os_name=""
 os_version=""
 zensical_engine=""
+chrome_bin=""
 script_basename=""
 script_hash="?"
 script_lines="?"
@@ -44,17 +45,17 @@ flag|I|INDEX|build index.md if index.pre/.post present (for mkdox2 build)
 flag|Q|SHORT|include short contents of page (for mkdox2 toc)
 flag|R|RECURSIVE|also list subfolders (for mkdox2 toc)
 flag|T|TREE|list as tree (for mkdox2 toc)
-flag|X|EXPORT|export to PDF (for mkdox2 build)
 option|l|log_dir|folder for log files |$HOME/log/$script_prefix
 option|t|tmp_dir|folder for temp files|/tmp/$script_prefix
 option|D|DOCKER|docker image to use|pforret/mkdox-zensical
+option|C|CHROME|path to Chrome/Chromium for mkdox2 print (default: autodetect)|
 option|Z|ENGINE|run Zensical with: auto (local if installed, else docker), local, docker|auto
 option|E|TITLE|set site title|
 option|H|HISTORY|days to take into account for mkdox2 recent|7
 option|L|LENGTH|max commit message length|99
 option|P|PORT|http port for serve|
 option|S|SECS|seconds to wait for launching a browser|5
-choice|1|action|action to perform|new,serve,post,images,build,recent,toc,install,check,env,update
+choice|1|action|action to perform|new,serve,post,images,build,print,recent,toc,install,check,env,update
 param|?|input|input folder name
 param|?|output|output file name
 " -v -e '^#' -e '^\s*$'
@@ -223,18 +224,7 @@ function Script:main() {
 
       popd >/dev/null || IO:die "Can't return to original folder"
     fi
-    IO:announce "Build Zensical site: $(basename "$PWD")"
-    local config_args=()
-    if [[ -f zensical.toml ]]; then
-      IO:debug "Using zensical.toml"
-    elif [[ -f mkdocs.yml ]]; then
-      IO:debug "Falling back to mkdocs.yml"
-      config_args=("--config-file" "mkdocs.yml")
-    else
-      IO:die "No zensical.toml or mkdocs.yml found"
-    fi
-    Zensical:engine
-    Zensical:run build "${config_args[@]}" || IO:die "Zensical build failed"
+    Zensical:build
 
     if [[ ! -d .git ]]; then
       IO:debug "No .git folder detected - skipping git commit/push"
@@ -257,6 +247,87 @@ function Script:main() {
       IO:debug "Git push: $GITPUSH"
       git push
     fi
+    ;;
+
+  print)
+    #TIP: use «$script_prefix print <path>» to save pages as A4 PDFs in pdf/ (a .md file, a folder, or all of docs/)
+    #TIP:> $script_prefix print docs/index.md
+    #TIP:> $script_prefix print docs/about
+    [[ ! -d docs ]] && IO:die "No 'docs' folder found in $(realpath "$PWD")"
+    local target="${input:-docs}" target_abs docs_abs
+    [[ -e "$target" ]] || IO:die "Not found: $target"
+    docs_abs="$(realpath docs)"
+    target_abs="$(realpath "$target")"
+    [[ "$target_abs" == "$docs_abs" || "$target_abs" == "$docs_abs/"* ]] || IO:die "Not inside the docs/ folder: $target"
+    if [[ -f "$target_abs" && "$target_abs" != *.md ]]; then
+      IO:die "Not a Markdown (.md) file: $target"
+    fi
+    local pages=()
+    if [[ -d "$target_abs" ]]; then
+      mapfile -t pages < <(find "$target_abs" -type f -name "*.md" | sort)
+    else
+      pages=("$target_abs")
+    fi
+    ((${#pages[@]} == 0)) && IO:die "No .md files found in $target"
+    Chrome:find
+    Zensical:build
+
+    # header: site name + page title, footer: copyright (or site URL) + page number
+    # padding 12pt = Material's .md-content__inner side margin (.8rem of a 15pt root); rem inside margin boxes does not resolve to that, so it is fixed
+    local site_name site_footer page_title page_css page_colors box_style="font-family:var(--md-text-font),sans-serif;font-size:8pt;color:var(--md-primary-fg-color,#777);padding:0 12pt" header_style
+    header_style="$box_style;font-size:10pt;font-weight:bold"
+    site_name="$(Config:value site_name | Print:css_text)"
+    site_footer="$(Config:value copyright | Print:css_text)"
+    [[ -z "$site_footer" ]] && site_footer="$(Config:value site_url | Print:css_text)"
+    IO:debug "PDF header: '$site_name' - footer: '$site_footer'"
+    local page rel html out print_copy failed=0 done_count=0
+    for page in "${pages[@]}"; do
+      rel="${page#"$docs_abs"/}"
+      if [[ "$(basename "$rel")" == "index.md" ]]; then
+        html="site/$(dirname "$rel")/index.html"
+      else
+        html="site/${rel%.md}/index.html"
+      fi
+      html="${html//\/.\//\/}"
+      out="pdf/${rel%.md}.pdf"
+      if [[ ! -f "$html" ]]; then
+        IO:alert "No built page for docs/$rel (expected $html)"
+        failed=$((failed + 1))
+        continue
+      fi
+      mkdir -p "$(dirname "$out")"
+      rm -f "$out"
+      # same folder as the page, so relative asset URLs keep working; @page sets the paper size,
+      # its margin boxes (Chrome 131+) carry the header and footer
+      print_copy="$(dirname "$html")/_mkdox2_print.html"
+      page_title="$(grep -o -m 1 '<title>[^<]*</title>' "$html" | head -1 | Print:css_text)"
+      page_title="${page_title% - "$site_name"}"
+      page_css="@page{size:A4;margin:20mm 15mm;"
+      page_css+="@top-left{content:\"$site_name\";$header_style}"
+      page_css+="@top-right{content:\"$page_title\";$header_style}"
+      page_css+="@bottom-left{content:\"$site_footer\";$box_style}"
+      page_css+="@bottom-right{content:counter(page) \" / \" counter(pages);$box_style}}"
+      # the theme colours are set on <body data-md-color-*>; margin boxes only inherit from <html>
+      page_colors="$(grep -o -m 1 '<body[^>]*>' "$html" | grep -o 'data-md-color-[a-z]*=[^ >]*' | tr '\n' ' ')"
+      PAGE_CSS="<style>$page_css</style>" PAGE_COLORS="$page_colors" awk '
+        !h && (i = index($0, "<html")) { $0 = substr($0, 1, i + 4) " " ENVIRON["PAGE_COLORS"] substr($0, i + 5); h = 1 }
+        (i = index($0, "</head>")) { $0 = substr($0, 1, i - 1) ENVIRON["PAGE_CSS"] substr($0, i) }
+        { print }' "$html" >"$print_copy"
+      IO:progress "Print docs/$rel ..."
+      "$chrome_bin" --headless=new --disable-gpu --no-pdf-header-footer --virtual-time-budget=10000 \
+        --print-to-pdf="$(realpath "$(dirname "$out")")/$(basename "$out")" \
+        "file://$(realpath "$print_copy" | sed 's/ /%20/g')" </dev/null >/dev/null 2>&1
+      rm -f "$print_copy"
+      if [[ -s "$out" ]]; then
+        IO:print "PDF: $out"
+        done_count=$((done_count + 1))
+      else
+        IO:alert "Could not print docs/$rel"
+        failed=$((failed + 1))
+      fi
+    done
+    ((failed > 0)) && IO:die "$failed of ${#pages[@]} pages could not be printed"
+    IO:success "$done_count PDF(s) written to pdf/"
     ;;
 
   serve)
@@ -485,6 +556,89 @@ function Script:main() {
 #####################################################################
 ## Put your helper scripts here
 #####################################################################
+
+function Zensical:build() {
+  ## build the site in $PWD with the chosen engine (zensical.toml, else mkdocs.yml)
+  IO:announce "Build Zensical site: $(basename "$PWD")"
+  local config_args=()
+  if [[ -f zensical.toml ]]; then
+    IO:debug "Using zensical.toml"
+  elif [[ -f mkdocs.yml ]]; then
+    IO:debug "Falling back to mkdocs.yml"
+    config_args=("--config-file" "mkdocs.yml")
+  else
+    IO:die "No zensical.toml or mkdocs.yml found"
+  fi
+  Zensical:engine
+  Zensical:run build "${config_args[@]}" || IO:die "Zensical build failed"
+}
+
+function Config:value() {
+  # first top-level "key = value" (zensical.toml) or "key: value" (mkdocs.yml), without quotes
+  local key="$1" file
+  if [[ -f zensical.toml ]]; then
+    file="zensical.toml"
+  elif [[ -f mkdocs.yml ]]; then
+    file="mkdocs.yml"
+  else
+    return 0
+  fi
+  awk -v key="$key" '
+    $0 ~ "^" key "[ \t]*[=:]" {
+      sub("^" key "[ \t]*[=:][ \t]*", "")
+      q = substr($0, 1, 1)
+      if (q != "\"" && q != "\047") { sub(/[ \t]+#.*$/, ""); print; exit }
+      # quoted: read up to the closing quote; in "..." a backslash escapes the next character
+      out = ""
+      for (i = 2; i <= length($0); i++) {
+        c = substr($0, i, 1)
+        if (c == q) break
+        if (c == "\\" && q == "\"") { i++; c = substr($0, i, 1) }
+        out = out c
+      }
+      print out
+      exit
+    }' "$file"
+}
+
+function Print:css_text() {
+  # stdin: config/HTML text -> plain text safe inside a CSS "..." string
+  sed -e 's/<[^>]*>//g' \
+    -e 's/&copy;/©/g; s/&#169;/©/g; s/&reg;/®/g; s/&trade;/™/g; s/&bull;/•/g; s/&middot;/·/g' \
+    -e 's/&mdash;/—/g; s/&ndash;/–/g; s/&nbsp;/ /g; s/&quot;/"/g; s/&#39;/'"'"'/g; s/&#x27;/'"'"'/g' \
+    -e 's/&lt;/</g; s/&gt;/>/g; s/&amp;/\&/g' \
+    -e 's/\\/\\\\/g; s/"/\\"/g' |
+    tr -d '\r\n'
+}
+
+function Chrome:find() {
+  ## sets $chrome_bin: -C/--CHROME, else Google Chrome / Chromium in /Applications, else on the PATH
+  chrome_bin=""
+  if [[ -n "${CHROME:-}" ]]; then
+    [[ -x "$CHROME" ]] || IO:die "Chrome not found at '$CHROME' (-C/--CHROME)"
+    chrome_bin="$CHROME"
+    return 0
+  fi
+  local candidate
+  for candidate in "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" "/Applications/Chromium.app/Contents/MacOS/Chromium"; do
+    if [[ -x "$candidate" ]]; then
+      chrome_bin="$candidate"
+      return 0
+    fi
+  done
+  for candidate in google-chrome google-chrome-stable chromium chromium-browser; do
+    if command -v "$candidate" &>/dev/null; then
+      chrome_bin="$(command -v "$candidate")"
+      return 0
+    fi
+  done
+  if [[ "$os_name" == "macOS" ]]; then
+    IO:print "Install it with: brew install --cask google-chrome"
+  else
+    IO:print "Install Chrome or Chromium (e.g. 'sudo apt install chromium')"
+  fi
+  IO:die "$script_basename print needs Chrome or Chromium (or point -C to it)"
+}
 
 function Zensical:engine() {
   ## resolve -Z/--ENGINE (auto|local|docker) into $zensical_engine (local|docker)

@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Local Zensical: `mkdox2 new|serve|build` use a locally installed `zensical` when it is on the PATH (no Docker needed, much faster), else the Docker image as before
 - `-Z|--ENGINE auto|local|docker` option (also `ENGINE=` in `.env`) to force the engine
 - `mkdox2 install`: installs or upgrades Zensical locally with `uv tool` (pipx fallback)
+- `mkdox2 print [<path>]`: builds the site and saves a page, a folder of pages or all of `docs/` as A4 PDFs in `pdf/` (headless Chrome/Chromium, `-C` to point to it); Mermaid, emoji, admonitions and tabs included; each page has a header (`site_name`, page title) and a footer (`copyright` or `site_url`, page number) from `zensical.toml`/`mkdocs.yml`, in the theme's text font and primary colour
+### Removed
+- `-X|--EXPORT` flag: it was never implemented; use `mkdox2 print`
 ### Fixed
 - `mkdox2 build` ran `git add`/`commit`/`push` in every git repo, even without `-G` (the flag defaults to 0 and was tested for emptiness); it now only commits and pushes with `-G` or `GITPUSH=1` in `.env`. If you relied on the automatic push, add `-G`
 - Errors now exit with a non-zero status: `IO:die` exits with 1 (or with the original status from the error trap) instead of always 0, so `mkdox2 build && deploy` and CI can detect failures

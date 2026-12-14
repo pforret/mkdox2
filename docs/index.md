@@ -16,9 +16,9 @@ Convenient bash wrapper for Zensical/Mkdocs Material projects, via a local Zensi
 
 ```
 Program : mkdox2  by peter@forret.com
-Version : v2.2.1 (Dec 14 09:09:13 2026)
+Version : v2.2.3 (Dec 14 09:37:43 2026)
 Purpose : easy wrapper for Zensical/Material (local install or Docker)
-Usage   : mkdox2 [-h] [-q] [-v] [-f] [-B <TEMPLATE>] [-G] [-I] [-Q] [-R] [-T] [-X] [-l <log_dir>] [-t <tmp_dir>] [-D <DOCKER>] [-Z <ENGINE>] [-E <TITLE>] [-H <HISTORY>] [-L <LENGTH>] [-P <PORT>] [-S <SECS>] <action> <input?> <output?>
+Usage   : mkdox2 [-h] [-q] [-v] [-f] [-B <TEMPLATE>] [-G] [-I] [-Q] [-R] [-T] [-l <log_dir>] [-t <tmp_dir>] [-D <DOCKER>] [-C <CHROME>] [-Z <ENGINE>] [-E <TITLE>] [-H <HISTORY>] [-L <LENGTH>] [-P <PORT>] [-S <SECS>] <action> <input?> <output?>
 Flags, options and parameters:
     -h|--help        : [flag] show usage [default: off]
     -q|--quiet       : [flag] no output [default: off]
@@ -30,17 +30,17 @@ Flags, options and parameters:
     -Q|--SHORT       : [flag] include short contents of page (for mkdox2 toc) [default: off]
     -R|--RECURSIVE   : [flag] also list subfolders (for mkdox2 toc) [default: off]
     -T|--TREE        : [flag] list as tree (for mkdox2 toc) [default: off]
-    -X|--EXPORT      : [flag] export to PDF (for mkdox2 build) [default: off]
     -l|--log_dir <?> : [option] folder for log files   [default: ~/log/mkdox2]
     -t|--tmp_dir <?> : [option] folder for temp files  [default: /tmp/mkdox2]
     -D|--DOCKER <?>  : [option] docker image to use  [default: pforret/mkdox-zensical]
+    -C|--CHROME <?>  : [option] path to Chrome/Chromium for mkdox2 print (default: autodetect)
     -Z|--ENGINE <?>  : [option] run Zensical with: auto (local if installed, else docker), local, docker  [default: auto]
     -E|--TITLE <?>   : [option] set site title
     -H|--HISTORY <?> : [option] days to take into account for mkdox2 recent  [default: 7]
     -L|--LENGTH <?>  : [option] max commit message length  [default: 99]
     -P|--PORT <?>    : [option] http port for serve
     -S|--SECS <?>    : [option] seconds to wait for launching a browser  [default: 5]
-    <action>         : [choice] action to perform  [options: new,serve,post,images,build,recent,toc,install,check,env,update]
+    <action>         : [choice] action to perform  [options: new,serve,post,images,build,print,recent,toc,install,check,env,update]
     <input>          : [parameter] input folder name (optional)
     <output>         : [parameter] output file name (optional)
                                   @github.com:pforret/mkdox2.git                                             
@@ -50,6 +50,9 @@ Flags, options and parameters:
   mkdox2 -B dev_project new <name>
 * use mkdox2 build to create static HTML site in _site folder
   mkdox2 build
+* use mkdox2 print <path> to save pages as A4 PDFs in pdf/ (a .md file, a folder, or all of docs/)
+  mkdox2 print docs/index.md
+  mkdox2 print docs/about
 * use mkdox2 serve to start local website server (for preview)
   mkdox2 serve
 * use mkdox2 images to list all images in a folder into a .md file
@@ -124,6 +127,21 @@ Choose the engine with `-Z|--ENGINE` (or `ENGINE=...` in `.env`):
 * `auto` (default): local `zensical` if it is on the PATH, else Docker
 * `local`: always local (fails with a hint to run `mkdox2 install` when missing)
 * `docker`: always the `pforret/mkdox-zensical` image (needs Docker running)
+
+## 🖨️ PDF export
+
+`mkdox2 print` builds the site and saves pages as A4 PDFs in `pdf/`, mirroring `docs/`:
+
+	$ mkdox2 print docs/guide/setup.md   # → pdf/guide/setup.pdf
+	$ mkdox2 print docs/guide            # one PDF per page in that folder (recursive)
+	$ mkdox2 print                       # every page in docs/
+
+The PDFs are printed from the built site with headless Google Chrome or Chromium (autodetected, or
+`-C /path/to/chrome`), so they look like the website: Mermaid diagrams, emoji, admonitions and tabs
+included, without the site navigation. Each PDF page gets a header with the `site_name` and the page
+title, and a footer with the `copyright` (or the `site_url` when there is none) and the page number, in the theme's text font and primary colour (header in bold),
+taken from `zensical.toml` or `mkdocs.yml`. Mermaid is loaded from the internet, so diagrams need
+a network connection. Add `pdf/` to `.gitignore` if you don't want the PDFs in git.
 
 ## 🚀 Installation
 

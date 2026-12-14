@@ -37,4 +37,5 @@
 | D33 | accepted | [Use a dedicated docker-container buildx builder (mkdox-builder) for the multi-arch push](2026-11-01.use-a-dedicated-docker-container-buildx.md) |
 | D34 | accepted | [with_blog template shows authors and a draft post, not the full blog plugin feature set](2026-11-01.with-blog-template-shows-authors-and.md) |
 | D35 | accepted | [Local Zensical is installed with uv tool (pipx fallback), latest version, without the image's pip plugins](2026-12-14.local-zensical-is-installed-with-uv.md) |
-| D36 | accepted | [serve, build and new use a local zensical when it is on the PATH, Docker otherwise](2026-12-14.serve-build-and-new-use-a.md) |
+| D36 | accepted | [mkdox2 print renders PDFs from the built HTML with local headless Chrome/Chromium](2026-12-14.mkdox2-print-renders-pdfs-from-the.md) |
+| D37 | accepted | [serve, build and new use a local zensical when it is on the PATH, Docker otherwise](2026-12-14.serve-build-and-new-use-a.md) |
