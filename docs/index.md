@@ -10,56 +10,58 @@
 
 ![](assets/mkdox2.jpg)
 
-Convenient bash wrapper for Mkdocs Material projects via Docker
+Convenient bash wrapper for Zensical/Mkdocs Material projects, via a local Zensical install or Docker
 
 ## 🔥 Usage
 
 ```
 Program : mkdox2  by peter@forret.com
-Version : v2.1.2 (Nov  1 16:07:13 2026)
-Purpose : easy wrapper for Zensical/Material in Docker mode
-Usage   : mkdox2 [-h] [-q] [-v] [-f] [-B <TEMPLATE>] [-G] [-I] [-Q] [-R] [-T] [-X] [-l <log_dir>] [-t <tmp_dir>] [-D <DOCKER>] [-E <TITLE>] [-H <HISTORY>] [-L <LENGTH>] [-P <PORT>] [-S <SECS>] <action> <input?> <output?>
+Version : v2.2.1 (Dec 14 09:09:13 2026)
+Purpose : easy wrapper for Zensical/Material (local install or Docker)
+Usage   : mkdox2 [-h] [-q] [-v] [-f] [-B <TEMPLATE>] [-G] [-I] [-Q] [-R] [-T] [-X] [-l <log_dir>] [-t <tmp_dir>] [-D <DOCKER>] [-Z <ENGINE>] [-E <TITLE>] [-H <HISTORY>] [-L <LENGTH>] [-P <PORT>] [-S <SECS>] <action> <input?> <output?>
 Flags, options and parameters:
     -h|--help        : [flag] show usage [default: off]
     -q|--quiet       : [flag] no output [default: off]
     -v|--verbose     : [flag] also show debug messages [default: off]
     -f|--force       : [flag] do not ask for confirmation (always yes) [default: off]
-    -B|--TEMPLATE <?>: [option] template to use for mkdox new
+    -B|--TEMPLATE <?>: [option] template to use for mkdox2 new
     -G|--GITPUSH     : [flag] push to git after commit [default: off]
-    -I|--INDEX       : [flag] build index.md if index.pre/.post present (for mkdox build) [default: off]
-    -Q|--SHORT       : [flag] include short contents of page (for mkdox toc) [default: off]
-    -R|--RECURSIVE   : [flag] also list subfolders (for mkdox toc) [default: off]
-    -T|--TREE        : [flag] list as tree (for mkdox toc) [default: off]
-    -X|--EXPORT      : [flag] export to PDF (for mkdox build) [default: off]
-    -l|--log_dir <?> : [option] folder for log files   [default: /Users/pforret/log/mkdox2]
+    -I|--INDEX       : [flag] build index.md if index.pre/.post present (for mkdox2 build) [default: off]
+    -Q|--SHORT       : [flag] include short contents of page (for mkdox2 toc) [default: off]
+    -R|--RECURSIVE   : [flag] also list subfolders (for mkdox2 toc) [default: off]
+    -T|--TREE        : [flag] list as tree (for mkdox2 toc) [default: off]
+    -X|--EXPORT      : [flag] export to PDF (for mkdox2 build) [default: off]
+    -l|--log_dir <?> : [option] folder for log files   [default: ~/log/mkdox2]
     -t|--tmp_dir <?> : [option] folder for temp files  [default: /tmp/mkdox2]
     -D|--DOCKER <?>  : [option] docker image to use  [default: pforret/mkdox-zensical]
+    -Z|--ENGINE <?>  : [option] run Zensical with: auto (local if installed, else docker), local, docker  [default: auto]
     -E|--TITLE <?>   : [option] set site title
-    -H|--HISTORY <?> : [option] days to take into account for mkdox recent  [default: 7]
+    -H|--HISTORY <?> : [option] days to take into account for mkdox2 recent  [default: 7]
     -L|--LENGTH <?>  : [option] max commit message length  [default: 99]
     -P|--PORT <?>    : [option] http port for serve
     -S|--SECS <?>    : [option] seconds to wait for launching a browser  [default: 5]
-    <action>         : [choice] action to perform  [options: new,serve,post,blog,images,build,recent,toc,check,env,update]
+    <action>         : [choice] action to perform  [options: new,serve,post,images,build,recent,toc,install,check,env,update]
     <input>          : [parameter] input folder name (optional)
     <output>         : [parameter] output file name (optional)
                                   @github.com:pforret/mkdox2.git                                             
 ### TIPS & EXAMPLES
 * use mkdox2 new to create new Zensical project
   mkdox2 new <name>
+  mkdox2 -B dev_project new <name>
 * use mkdox2 build to create static HTML site in _site folder
   mkdox2 build
 * use mkdox2 serve to start local website server (for preview)
   mkdox2 serve
 * use mkdox2 images to list all images in a folder into a .md file
   mkdox2 images docs/some/folder docs/some/folder/images.md
-* use mkdox2 blog to generate blog index from posts in docs/blog/posts/
-  mkdox2 blog
 * use mkdox2 toc <folder> <file> to create Table Of Contents for all Markdown files in folder
   mkdox2 toc faq/services
   mkdox2 -R toc . index
 * use mkdox2 recent to quickly list all pages changed in last N days
   mkdox2 recent >> changes.md
   mkdox2 -H 2 recent | sed 's|* |\&bull; |' >> changes.md
+* use mkdox2 install to install (or upgrade) Zensical locally, so serve/build/new don't need Docker
+  mkdox2 install
 * use mkdox2 check to check if this script is ready to execute and what values the options/flags are
   mkdox2 check
 * use mkdox2 env to generate an example .env file
@@ -108,6 +110,20 @@ Flags, options and parameters:
 
 
 ```
+
+## 🏎️ Local Zensical (no Docker)
+
+`mkdox2 serve`, `build` and `new` run Zensical in Docker by default, but when `zensical` is installed
+locally they use that instead: no container start and native file watching, so it is much faster.
+
+	$ mkdox2 install            # installs/upgrades Zensical with uv (or pipx)
+	$ mkdox2 serve              # now runs the local zensical
+
+Choose the engine with `-Z|--ENGINE` (or `ENGINE=...` in `.env`):
+
+* `auto` (default): local `zensical` if it is on the PATH, else Docker
+* `local`: always local (fails with a hint to run `mkdox2 install` when missing)
+* `docker`: always the `pforret/mkdox-zensical` image (needs Docker running)
 
 ## 🚀 Installation
 

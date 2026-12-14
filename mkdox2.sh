@@ -12,7 +12,7 @@ script_version="0.0.1" # if there is a VERSION.md in this script's folder, that 
 readonly script_author="peter@forret.com"
 readonly script_created="2024-01-09"
 readonly run_as_root=-1 # run_as_root: 0 = don't check anything / 1 = script MUST run as root / -1 = script MAY NOT run as root
-readonly script_description="easy wrapper for Zensical/Material in Docker mode"
+readonly script_description="easy wrapper for Zensical/Material (local install or Docker)"
 ## some initialisation
 action=""
 git_repo_remote=""
@@ -22,6 +22,7 @@ os_kernel=""
 os_machine=""
 os_name=""
 os_version=""
+zensical_engine=""
 script_basename=""
 script_hash="?"
 script_lines="?"
@@ -47,12 +48,13 @@ flag|X|EXPORT|export to PDF (for mkdox2 build)
 option|l|log_dir|folder for log files |$HOME/log/$script_prefix
 option|t|tmp_dir|folder for temp files|/tmp/$script_prefix
 option|D|DOCKER|docker image to use|pforret/mkdox-zensical
+option|Z|ENGINE|run Zensical with: auto (local if installed, else docker), local, docker|auto
 option|E|TITLE|set site title|
 option|H|HISTORY|days to take into account for mkdox2 recent|7
 option|L|LENGTH|max commit message length|99
 option|P|PORT|http port for serve|
 option|S|SECS|seconds to wait for launching a browser|5
-choice|1|action|action to perform|new,serve,post,images,build,recent,toc,check,env,update
+choice|1|action|action to perform|new,serve,post,images,build,recent,toc,install,check,env,update
 param|?|input|input folder name
 param|?|output|output file name
 " -v -e '^#' -e '^\s*$'
@@ -66,7 +68,6 @@ function Script:main() {
   IO:log "[$script_basename] $script_version started"
 
   Os:require "awk"
-  Os:require "docker"
 
   case "${action,,}" in
   new)
@@ -102,14 +103,13 @@ function Script:main() {
     template_folder="$script_install_folder/templates/$TEMPLATE/"
     [[ ! -d "$template_folder" ]] && IO:die "Template '$TEMPLATE' not found in $script_install_folder/templates/"
 
-    Docker:require_running
+    Zensical:engine
     local folder="${input:-.}"
     IO:announce "Create new Zensical project in $folder"
     [[ ! -d "$folder" ]] && mkdir "$folder"
     [[ ! -d "$folder/docs" ]] && mkdir "$folder/docs"
-    IO:print "Run 'zensical new' via Docker"
-    # shellcheck disable=SC2154
-    docker run --rm -it --user "$(id -u)":"$(id -g)" -v "${PWD}":/docs "$DOCKER" new "$folder" 2>/dev/null || IO:die "Could not create new Zensical project"
+    IO:print "Run 'zensical new' ($zensical_engine)"
+    Zensical:run new "$folder" 2>/dev/null || IO:die "Could not create new Zensical project"
     # remove files created by 'zensical new' that we don't need
     [[ -f "$folder/.github/workflows/docs.yml" ]] && rm "$folder/.github/workflows/docs.yml"
     [[ -d "$folder/.github/workflows" ]] && rmdir "$folder/.github/workflows" 2>/dev/null
@@ -199,7 +199,6 @@ function Script:main() {
   build)
     #TIP: use «$script_prefix build» to create static HTML site in _site folder
     #TIP:> $script_prefix build
-    Docker:require_running
     [[ ! -d docs ]] && IO:die "No 'docs' folder found in $(realpath "$PWD")"
     if ((INDEX)); then
       # create the index.md file in any folder that has a index.pre or index.post file
@@ -234,8 +233,8 @@ function Script:main() {
     else
       IO:die "No zensical.toml or mkdocs.yml found"
     fi
-    # shellcheck disable=SC2154
-    docker run --rm -it -v "${PWD}":/docs "$DOCKER" build "${config_args[@]}"
+    Zensical:engine
+    Zensical:run build "${config_args[@]}" || IO:die "Zensical build failed"
 
     if [[ ! -d .git ]]; then
       IO:debug "No .git folder detected - skipping git commit/push"
@@ -264,7 +263,6 @@ function Script:main() {
     #TIP: use «$script_prefix serve» to start local website server (for preview)
     #TIP:> $script_prefix serve
     [[ ! -d docs ]] && IO:die "No 'docs' folder found in $(realpath "$PWD")"
-    Docker:require_running
     IO:debug "Start Zensical server on port '$PORT'"
     [[ -z "$PORT" ]] && PORT="$(derive_port)"
     local config_args=()
@@ -276,6 +274,7 @@ function Script:main() {
     else
       IO:die "No zensical.toml or mkdocs.yml found"
     fi
+    Zensical:engine
     (
       IO:countdown "$SECS" "Open http://localhost:$PORT ($os_name) ..."
       if [[ -n $(command -v explorer.exe) ]]; then
@@ -296,7 +295,7 @@ function Script:main() {
       fi
 
     ) &
-    docker run --rm -it -p "$PORT":8000 -v "${PWD}":/docs "$DOCKER" serve --dev-addr=0.0.0.0:8000 "${config_args[@]}"
+    Zensical:run serve "${config_args[@]}"
     ;;
 
   images)
@@ -434,6 +433,30 @@ function Script:main() {
       done
     ;;
 
+  install)
+    #TIP: use «$script_prefix install» to install (or upgrade) Zensical locally, so serve/build/new don't need Docker
+    #TIP:> $script_prefix install
+    if command -v uv &>/dev/null; then
+      IO:announce "Install/upgrade Zensical with uv"
+      uv tool install --upgrade zensical || IO:die "'uv tool install zensical' failed"
+    elif command -v pipx &>/dev/null; then
+      IO:announce "Install/upgrade Zensical with pipx"
+      if grep -q '^zensical ' < <(pipx list --short 2>/dev/null); then
+        pipx upgrade zensical || IO:die "'pipx upgrade zensical' failed"
+      else
+        pipx install zensical || IO:die "'pipx install zensical' failed"
+      fi
+    else
+      [[ "$os_name" == "macOS" ]] && IO:print "Install uv first: brew install uv"
+      IO:die "Need 'uv' (https://docs.astral.sh/uv/) or 'pipx' to install Zensical locally"
+    fi
+    if command -v zensical &>/dev/null; then
+      IO:success "Zensical $(zensical --version 2>/dev/null) installed: $(command -v zensical)"
+    else
+      IO:alert "Zensical is installed, but 'zensical' is not on your PATH (add ~/.local/bin to PATH)"
+    fi
+    ;;
+
   check | env)
     ## leave this default action, it will make it easier to test your script
     #TIP: use «$script_prefix check» to check if this script is ready to execute and what values the options/flags are
@@ -462,6 +485,49 @@ function Script:main() {
 #####################################################################
 ## Put your helper scripts here
 #####################################################################
+
+function Zensical:engine() {
+  ## resolve -Z/--ENGINE (auto|local|docker) into $zensical_engine (local|docker)
+  case "${ENGINE,,}" in
+  auto | "")
+    if command -v zensical &>/dev/null; then
+      zensical_engine="local"
+    else
+      zensical_engine="docker"
+    fi
+    ;;
+  local) zensical_engine="local" ;;
+  docker) zensical_engine="docker" ;;
+  *) IO:die "Unknown engine '$ENGINE' — use -Z auto|local|docker" ;;
+  esac
+  if [[ "$zensical_engine" == "local" ]]; then
+    command -v zensical &>/dev/null || IO:die "Zensical is not installed locally — run '$script_prefix install' first, or use -Z docker"
+    IO:print "Engine: local Zensical $(zensical --version 2>/dev/null) ($(command -v zensical))"
+  else
+    Docker:require_running
+    IO:print "Engine: Docker image $DOCKER"
+  fi
+}
+
+function Zensical:run() {
+  ## run a Zensical subcommand (new/build/serve) with the engine chosen by Zensical:engine
+  local subcommand="$1"
+  shift
+  [[ -z "$zensical_engine" ]] && Zensical:engine
+  if [[ "$zensical_engine" == "local" ]]; then
+    case "$subcommand" in
+    serve) zensical serve --dev-addr="localhost:$PORT" "$@" ;;
+    *) zensical "$subcommand" "$@" ;;
+    esac
+  else
+    # shellcheck disable=SC2154
+    case "$subcommand" in
+    new) docker run --rm -it --user "$(id -u)":"$(id -g)" -v "${PWD}":/docs "$DOCKER" new "$@" ;;
+    serve) docker run --rm -it -p "$PORT":8000 -v "${PWD}":/docs "$DOCKER" serve --dev-addr=0.0.0.0:8000 "$@" ;;
+    *) docker run --rm -it -v "${PWD}":/docs "$DOCKER" "$subcommand" "$@" ;;
+    esac
+  fi
+}
 
 function Docker:require_running() {
   ## check if Docker CLI is available

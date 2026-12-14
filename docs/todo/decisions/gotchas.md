@@ -21,3 +21,6 @@ One line each, newest last. Start a line with `path/to/file:` and the session-st
 - 2026-11-01 mkdox2.sh: never use a plain `exit`: it leaves the INT/TERM/EXIT trap active, which then runs IO:die; use `Script:exit <status>` (default 0)
 - 2026-11-01 docs/zensical/compatibility.md: the cited https://zensical.org/compatibility/ returns nothing usable to curl; use https://zensical.org/docs/compatibility/mkdocs/plugins/ for plugin status
 - 2026-11-01 mkdox2.sh: `toc -T` writes entries as '* [ ] &rarr;  [Title](path.md)' (a task-list checkbox plus one arrow per folder level)
+- 2026-12-14 README.md: is a symlink to docs/index.md; edit only one of them, or scripted edits apply twice
+- 2026-12-14 tests/test_basic.sh: a stub PATH for mkdox2 needs /usr/sbin:/sbin, because bashew calls md5 (in /sbin on macOS)
+- 2026-12-14 mkdox2.sh: serve opens the browser even when stdin is not a terminal (the countdown is skipped), so scripted serve runs open tabs

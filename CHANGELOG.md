@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Added
+- Local Zensical: `mkdox2 new|serve|build` use a locally installed `zensical` when it is on the PATH (no Docker needed, much faster), else the Docker image as before
+- `-Z|--ENGINE auto|local|docker` option (also `ENGINE=` in `.env`) to force the engine
+- `mkdox2 install`: installs or upgrades Zensical locally with `uv tool` (pipx fallback)
 ### Fixed
 - Errors now exit with a non-zero status: `IO:die` exits with 1 (or with the original status from the error trap) instead of always 0, so `mkdox2 build && deploy` and CI can detect failures
 - `mkdox2 build -I` generated its index pages with the old `mkdox` tool (or failed without it); it now uses mkdox2's own `toc`

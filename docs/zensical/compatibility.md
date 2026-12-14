@@ -28,6 +28,14 @@ Zensical uses **MiniJinja** instead of Jinja2. Key differences:
 - Custom overrides based on Material for MkDocs **9.6.18+** should be compatible
 - A component system is on the roadmap to cover gaps
 
+## Local Zensical vs Docker
+
+`mkdox2 serve|build|new` use a local `zensical` when it is on the PATH (`mkdox2 install` installs the
+latest release with `uv tool`), else the `pforret/mkdox-zensical` image (`-Z|--ENGINE` forces one).
+The image pins a Zensical version (`FROM` line in `docker/Dockerfile`); the local install does not, so
+the two can differ: compare `zensical --version` with the image tag when a build behaves differently.
+The image's extra pip plugins are not needed locally (see below: Zensical does not load them).
+
 ## Plugin Compatibility
 
 Zensical does not load MkDocs plugins. Instead it ships native implementations of about 30 of them,
