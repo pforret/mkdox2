@@ -240,8 +240,8 @@ function Script:main() {
       IO:debug "No .git folder detected - skipping git commit/push"
       Script:exit
     fi
-    if [[ -z "$GITPUSH" ]]; then
-      IO:debug "No GITPUSH option specified - skipping git commit/push"
+    if ! ((GITPUSH)); then
+      IO:debug "No -G/--GITPUSH flag - skipping git commit/push"
       Script:exit
     fi
     local git_message
@@ -505,7 +505,21 @@ function Zensical:engine() {
     IO:print "Engine: local Zensical $(zensical --version 2>/dev/null) ($(command -v zensical))"
   else
     Docker:require_running
+    Docker:ensure_native_image
     IO:print "Engine: Docker image $DOCKER"
+  fi
+}
+
+function Docker:ensure_native_image() {
+  ## a local $DOCKER built for another arch (e.g. amd64 left by an old 'docker run --platform linux/amd64')
+  ## makes Docker run it emulated and warn about the platform mismatch: re-pull the native variant once
+  local host_arch image_arch
+  image_arch=$(docker image inspect -f '{{.Architecture}}' "$DOCKER" 2>/dev/null) || return 0 # not local: docker run pulls the native one
+  host_arch=$(docker version -f '{{.Server.Arch}}' 2>/dev/null)
+  [[ -z "$host_arch" || -z "$image_arch" || "$image_arch" == "$host_arch" ]] && return 0
+  IO:print "Local image $DOCKER is linux/$image_arch, this host is linux/$host_arch: pulling the native variant"
+  if ! docker pull --platform "linux/$host_arch" "$DOCKER"; then
+    IO:alert "No linux/$host_arch variant of $DOCKER: running the linux/$image_arch image emulated"
   fi
 }
 

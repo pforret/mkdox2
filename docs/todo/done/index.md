@@ -11,4 +11,7 @@
 | 7  | 🔧 | 🟢 | [Limit template menu to simple, blog, Karpathy wiki](2026-11-01.change.limit-template-menu-to-three.md) |
 | 8  | 🔧 | 🟡 | [Update Zensical Docker image to latest version](2026-11-01.change.update-zensical-docker-image.md) |
 | 9  | ✨ | 🔴 | [Add Zensical plugins to the templates](2026-11-01.feature.add-zensical-plugins-to-templates.md) |
-| 10 | ✨ | 🟡 | [Run serve and build on a locally installed Zensical instead of Docker](2026-12-14.feature.local-zensical-for-serve-build.md) |
+| 10 | 🐞 | 🟢 | [Fix GITPUSH check so build only commits and pushes with -G](2026-12-14.bug.build-pushes-without-g-flag.md) |
+| 11 | 🐞 | 🟢 | [Get rid of the Docker platform mismatch warning on arm64 Macs](2026-12-14.bug.docker-platform-mismatch-warning-on-macos.md) |
+| 12 | 🐞 | 🟢 | [Make mkdox2 build and serve work on this repo's own docs](2026-12-14.bug.repo-docs-fail-to-build.md) |
+| 13 | ✨ | 🟡 | [Run serve and build on a locally installed Zensical instead of Docker](2026-12-14.feature.local-zensical-for-serve-build.md) |

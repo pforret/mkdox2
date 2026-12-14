@@ -24,3 +24,8 @@ One line each, newest last. Start a line with `path/to/file:` and the session-st
 - 2026-12-14 README.md: is a symlink to docs/index.md; edit only one of them, or scripted edits apply twice
 - 2026-12-14 tests/test_basic.sh: a stub PATH for mkdox2 needs /usr/sbin:/sbin, because bashew calls md5 (in /sbin on macOS)
 - 2026-12-14 mkdox2.sh: serve opens the browser even when stdin is not a terminal (the countdown is skipped), so scripted serve runs open tabs
+- 2026-12-14 mkdox2.sh: `build` in a git repo always runs git add/commit/push, even without -G: GITPUSH is a flag defaulting to 0 and the guard is `[[ -z '$GITPUSH' ]]` (~line 243)
+- 2026-12-14 docs/todo/decisions/: fodo.sh decide writes title: unquoted; a title starting with { [ * & etc. is invalid YAML and breaks mkdox2 build of this repo, so quote it
+- 2026-12-14 docs/todo/: text like [Title](path.md) outside backticks is parsed as a link by Zensical and warns 'page does not exist'
+- 2026-12-14 mkdox2.sh: the Docker engine runs 'docker run -it', which fails without a terminal ('cannot attach stdin to a TTY-enabled container'); scripted checks need 'script -q <log> mkdox2.sh ...'
+- 2026-12-14 tests/test_basic.sh: the stub docker echoes for 'image inspect'/'version', so Docker:ensure_native_image always sees a mismatch and runs a fake pull in Docker-engine tests

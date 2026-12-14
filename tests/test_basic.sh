@@ -190,3 +190,48 @@ test_install_uses_uv() {
   assert_equals 0 "$(echo "$output" | grep -c 'DOCKER')"
   rm -rf "$tmp"
 }
+
+# git push guard: fake 'git' that only echoes, in a project with a .git folder
+make_git_stub() {
+  printf '#!/bin/sh\necho "GIT $*"\n' >"$1/git"
+  chmod +x "$1/git"
+}
+
+test_build_without_gitpush_does_not_commit_or_push() {
+  local tmp output
+  tmp=$(mktemp -d)
+  make_stubs "$tmp/bin" with_zensical
+  make_git_stub "$tmp/bin"
+  make_project "$tmp/site"
+  mkdir "$tmp/site/.git"
+  output=$(cd "$tmp/site" && PATH="$(stub_path "$tmp/bin")" "$root_script" build </dev/null 2>&1)
+  assert_equals 1 "$(echo "$output" | grep -c '^ZENSICAL build')"
+  assert_equals 0 "$(echo "$output" | grep -cE '^GIT (add|commit|push)')"
+  rm -rf "$tmp"
+}
+
+test_build_with_gitpush_commits_and_pushes() {
+  local tmp output
+  tmp=$(mktemp -d)
+  make_stubs "$tmp/bin" with_zensical
+  make_git_stub "$tmp/bin"
+  make_project "$tmp/site"
+  mkdir "$tmp/site/.git"
+  output=$(cd "$tmp/site" && PATH="$(stub_path "$tmp/bin")" "$root_script" -G build </dev/null 2>&1)
+  assert_equals 1 "$(echo "$output" | grep -c '^GIT commit')"
+  assert_equals 1 "$(echo "$output" | grep -c '^GIT push')"
+  rm -rf "$tmp"
+}
+
+test_build_with_gitpush_in_env_file_pushes() {
+  local tmp output
+  tmp=$(mktemp -d)
+  make_stubs "$tmp/bin" with_zensical
+  make_git_stub "$tmp/bin"
+  make_project "$tmp/site"
+  mkdir "$tmp/site/.git"
+  echo 'GITPUSH=1' >"$tmp/site/.env"
+  output=$(cd "$tmp/site" && PATH="$(stub_path "$tmp/bin")" "$root_script" build </dev/null 2>&1)
+  assert_equals 1 "$(echo "$output" | grep -c '^GIT push')"
+  rm -rf "$tmp"
+}

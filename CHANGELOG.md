@@ -11,9 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `-Z|--ENGINE auto|local|docker` option (also `ENGINE=` in `.env`) to force the engine
 - `mkdox2 install`: installs or upgrades Zensical locally with `uv tool` (pipx fallback)
 ### Fixed
+- `mkdox2 build` ran `git add`/`commit`/`push` in every git repo, even without `-G` (the flag defaults to 0 and was tested for emptiness); it now only commits and pushes with `-G` or `GITPUSH=1` in `.env`. If you relied on the automatic push, add `-G`
 - Errors now exit with a non-zero status: `IO:die` exits with 1 (or with the original status from the error trap) instead of always 0, so `mkdox2 build && deploy` and CI can detect failures
 - `mkdox2 build -I` generated its index pages with the old `mkdox` tool (or failed without it); it now uses mkdox2's own `toc`
 - Templates and help text named the old `pforret/mkdox` tool; they now say `pforret/mkdox2`
+- Docker engine: "requested image's platform (linux/amd64) does not match the detected host platform" warning on Apple Silicon. A local `pforret/mkdox-zensical` left on amd64 by an older mkdox is now detected and the native (arm64) variant is pulled once; a custom `-D` image without a native variant still runs emulated, with a notice
 - `docs/zensical/compatibility.md`: plugin table corrected against Zensical's plugin page (git-revision-date-localized, git-authors and git-committers are still planned, not built in)
 
 ## [2.2.0] - 2026-11-01
